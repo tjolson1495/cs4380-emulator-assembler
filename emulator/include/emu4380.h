@@ -46,6 +46,8 @@ bool trp1();
 bool trp2();
 bool trp3();
 bool trp4();
+bool trp5();
+bool trp6();
 bool trp98();
 
 void invalid_instruction(unsigned int address);
@@ -69,5 +71,20 @@ unsigned char readByte(unsigned int address);
 unsigned int  readWord(unsigned int address);
 void writeByte(unsigned int address, unsigned char byte);
 void writeWord(unsigned int address, unsigned int word);
+
+// Project 4
+bool and_op();
+bool or_op();
+
+bool pshr();
+bool pshb();
+bool popr();
+bool popb();
+bool call();
+bool ret();
+
+bool alci();
+bool allc();
+bool iallc();
 
 #endif

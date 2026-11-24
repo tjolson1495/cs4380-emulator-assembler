@@ -50,6 +50,7 @@ bool decode() {
     switch(opp) {
 
         case 1:
+        case 40:
             // No aditional verifications
             break;
 
@@ -64,6 +65,12 @@ bool decode() {
         case 11:
         case 12:
         case 13:
+        case 32:
+        case 33:
+        case 35:
+        case 36:
+        case 37:
+        case 38:
             // Operand 1 only
             
             if (op1 > 21) return false;
@@ -80,6 +87,7 @@ bool decode() {
         case 23:
         case 26:
         case 30:
+        case 34:
             // Operand 1 and 2
 
             if (op1 > 21) return false;
@@ -91,6 +99,8 @@ bool decode() {
         case 22:
         case 24:
         case 25:
+        case 27:
+        case 28:
         case 29:
         
             // Operand 1, 2, and 3
@@ -145,6 +155,8 @@ bool execute() {
         case 24: result = div();  break;
         case 25: result = sdiv(); break;
         case 26: result = divi(); break;
+        case 27: result = and_op();  break;
+        case 28: result = or_op();   break;
         case 29: result = cmp();  break;
         case 30: result = cmpi(); break;
         case 31: {
@@ -154,9 +166,20 @@ bool execute() {
             else if (imm == 2u) result = trp2();
             else if (imm == 3u) result = trp3();
             else if (imm == 4u) result = trp4();
+            else if (imm == 5u) result = trp5();
+            else if (imm == 6u) result = trp6();
             else if (imm == 98u) result = trp98();
             break;
         }
+        case 32: result = alci(); break;
+        case 33: result = allc(); break;
+        case 34: result = iallc(); break;
+        case 35: result = pshr(); break;
+        case 36: result = pshb(); break;
+        case 37: result = popr(); break;
+        case 38: result = popb(); break;
+        case 39: result = call(); break;
+        case 40: result = ret();  break;
         default:
             return false;
     }
@@ -448,6 +471,33 @@ bool divi() { // 26
     return true;
 }
 
+bool and_op() { // 27
+    unsigned int RD = cntrl_regs[OPERAND_1];
+    unsigned int RS1 = cntrl_regs[OPERAND_2];
+    unsigned int RS2 = cntrl_regs[OPERAND_3];
+
+    if (static_cast<int>(reg_file[RS1]) != 0 || static_cast<int>(reg_file[RS2]) != 0) {
+        reg_file[RD] = 0;
+    } else {
+        reg_file[RD] = 1;
+    }
+
+    return true;
+}
+
+bool or_op() { // 28
+    unsigned RD = cntrl_regs[OPERAND_1];
+    unsigned RS1 = cntrl_regs[OPERAND_2];
+    unsigned RS2 = cntrl_regs[OPERAND_3];
+
+    if (static_cast<int>(reg_file[RS1]) == 0 && static_cast<int>(reg_file[RS2]) == 0) {
+        reg_file[RD] = 1;
+    } else {
+        reg_file[RD] = 0;
+    }
+
+    return true;}
+
 bool cmp() { // 29
     unsigned int RD = cntrl_regs[OPERAND_1];
     unsigned int RS1 = cntrl_regs[OPERAND_2];
@@ -508,12 +558,158 @@ bool trp4() { // 31
     return true;
 }
 
+bool trp5() { // 31
+    unsigned int addr = reg_file[R3];
+
+    if (addr >= MEM_SIZE) return false;
+
+    unsigned int len = readByte(addr);
+    if (addr + len >= MEM_SIZE) return false;
+
+    for (unsigned int i = 1; i <= len; ++i) {
+        std::cout << static_cast<char>(readByte(addr + i));
+    } 
+
+    return true;
+}
+
+bool trp6() { // 31
+    unsigned int addr = reg_file[R3];
+
+    std::string line;
+    std::getline(std::cin, line);               // consumes the newline, doesn't keep it
+
+    if (line.size() > 255) line.resize(255);    // the length byte can't hold more
+
+    unsigned int len = line.size();
+    if (addr >= MEM_SIZE || addr + len + 1 >= MEM_SIZE) return false;  // length + chars + 0
+
+    writeByte(addr, static_cast<unsigned char>(len));
+    for (unsigned int i = 0; i < len; ++i) {
+        writeByte(addr + 1 + i, static_cast<unsigned char>(line[i]));
+    }
+    writeByte(addr + 1 + len, 0);               // null terminator
+
+    return true;
+}
+
 bool trp98() { // 31
 
     for (long unsigned int i = 0; i < std::size(reg_file); i++) {
         std::cout << RegnameStrings[i] << "\t" << reg_file[i] << std::endl;
     }
 
+    return true;
+}
+
+bool alci() { // 32
+    unsigned int RD = cntrl_regs[OPERAND_1];
+    unsigned int size = cntrl_regs[IMMEDIATE];
+
+    reg_file[RD] = reg_file[HP];
+    reg_file[HP] += size;
+
+    return true;
+}
+
+bool allc() { // 33
+    unsigned int RD = cntrl_regs[OPERAND_1];
+    unsigned int addr = cntrl_regs[IMMEDIATE];
+    if (MEM_SIZE < 4 || addr > MEM_SIZE - 4) return false;
+
+    unsigned int size = readWord(addr);
+    reg_file[RD] = reg_file[HP];
+    reg_file[HP] += size;
+
+    return true;
+}
+
+bool iallc() { // 34
+    unsigned int RD = cntrl_regs[OPERAND_1];
+    unsigned int RS1 = cntrl_regs[OPERAND_2];
+    unsigned int addr = reg_file[RS1];
+
+    if (MEM_SIZE < 4 || addr > MEM_SIZE - 4) return false;
+    unsigned int size = readWord(addr);
+
+    reg_file[RD] = reg_file[HP];
+    reg_file[HP] += size;
+
+    return true;
+}
+
+bool pshr() { // 35
+    unsigned int RS = cntrl_regs[OPERAND_1];
+
+    unsigned int newSP = reg_file[SP] - 4;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    reg_file[SP] = reg_file[SP] - 4;
+    writeWord(reg_file[SP], reg_file[RS]);
+
+    return true;
+}
+
+bool pshb() { // 36
+    unsigned int RS = cntrl_regs[OPERAND_1];
+
+    unsigned int newSP = reg_file[SP] - 1;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    reg_file[SP] = reg_file[SP] - 1;
+    writeByte(reg_file[SP], reg_file[RS] & 0xFF);
+
+    return true;
+}
+
+bool popr() { // 37
+    unsigned int RD = cntrl_regs[OPERAND_1];
+
+    unsigned int newSP = reg_file[SP] + 4;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    reg_file[RD] = readWord(reg_file[SP]);
+    reg_file[SP] = reg_file[SP] + 4;
+
+    return true;
+}
+
+bool popb() { // 38
+    unsigned int RD = cntrl_regs[OPERAND_1];
+
+    unsigned int newSP = reg_file[SP] + 1;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    reg_file[RD] = readByte(reg_file[SP]);
+    reg_file[SP] = reg_file[SP] + 1;
+
+    return true;
+}
+
+bool call() { // 39
+    reg_file[SP] = reg_file[SP] - 4;
+
+    unsigned int newSP = reg_file[SP] - 4;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    writeWord(reg_file[SP], reg_file[PC]);
+    reg_file[PC] = cntrl_regs[IMMEDIATE];
+    return true;
+}
+
+bool ret() { // 40
+
+    unsigned int newSP = reg_file[SP] + 4;
+    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
+        invalid_instruction(reg_file[PC] - 8);
+
+    reg_file[PC] = readWord(reg_file[SP]);
+    reg_file[SP] = reg_file[SP] + 4;
     return true;
 }
 

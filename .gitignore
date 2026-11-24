@@ -13,3 +13,4 @@ __pycache__/
 # ...except the hand-made expected outputs the assembler tests compare against
 !/assembler/tests/fixtures/expected/*.bin
 !/assembler/tests/fixtures/spec/*.bin
+.vscode
