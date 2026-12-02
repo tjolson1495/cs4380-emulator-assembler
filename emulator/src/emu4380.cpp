@@ -50,6 +50,7 @@ bool decode() {
     switch(opp) {
 
         case 1:
+        case 39:
         case 40:
             // No aditional verifications
             break;
@@ -112,7 +113,7 @@ bool decode() {
         case 31: {
 
             unsigned int imm = cntrl_regs[IMMEDIATE];
-            if (imm > 4u && imm != 98u) return false;
+            if (imm > 6u && imm != 98u) return false;
             break;
         }
 
@@ -184,6 +185,7 @@ bool execute() {
             return false;
     }
 
+    validate_sp(reg_file[SP]);
     return result;
 }
 
@@ -200,6 +202,51 @@ void init_cache(unsigned int cacheType) {
     if (cacheType == 1)      cache_ptr = new DirectMappedCache(CACHE_LINES, CACHE_BLOCK_SIZE);
     else if (cacheType == 2) cache_ptr = new FullyAssociativeCache(CACHE_LINES, CACHE_BLOCK_SIZE);
     else if (cacheType == 3) cache_ptr = new TwoWaySetCache(CACHE_LINES, CACHE_BLOCK_SIZE);
+}
+
+void invalid_instruction(unsigned int address) {
+    std::cout << "INVALID INSTRUCTION AT: " << address << std::endl;
+    std::exit(1);
+}
+
+void validate_sp(unsigned int to_sp) {
+    if (to_sp < reg_file[SL] || to_sp > reg_file[SB]) {
+        invalid_instruction(reg_file[PC] - 8);
+    }
+}
+
+unsigned char readByte(unsigned int address) {
+    if (cache_ptr) return static_cast<unsigned char>(cache_ptr->read(address, 1));
+
+    mem_cycle_cntr += 8;
+    return prog_mem[address];
+}
+
+unsigned int readWord(unsigned int address) {
+    if (cache_ptr) return cache_ptr->read(address, 4);
+
+    mem_cycle_cntr += 8;
+    return  static_cast<unsigned int>(prog_mem[address])
+         | (static_cast<unsigned int>(prog_mem[address + 1]) << 8)
+         | (static_cast<unsigned int>(prog_mem[address + 2]) << 16)
+         | (static_cast<unsigned int>(prog_mem[address + 3]) << 24);
+}
+
+void writeByte(unsigned int address, unsigned char byte) {
+    if (cache_ptr) { cache_ptr->write(address, 1, byte); return; }
+
+    mem_cycle_cntr += 8;
+    prog_mem[address] = byte;
+}
+
+void writeWord(unsigned int address, unsigned int word) {
+    if (cache_ptr) { cache_ptr->write(address, 4, word); return; }
+
+    mem_cycle_cntr += 8;
+    prog_mem[address]     = word & 0xFF;
+    prog_mem[address + 1] = (word >> 8) & 0xFF;
+    prog_mem[address + 2] = (word >> 16) & 0xFF;
+    prog_mem[address + 3] = (word >> 24) & 0xFF;
 }
 
 bool jmp() { // 1
@@ -476,7 +523,7 @@ bool and_op() { // 27
     unsigned int RS1 = cntrl_regs[OPERAND_2];
     unsigned int RS2 = cntrl_regs[OPERAND_3];
 
-    if (static_cast<int>(reg_file[RS1]) != 0 || static_cast<int>(reg_file[RS2]) != 0) {
+    if (reg_file[RS1] == 0 || reg_file[RS2] == 0) {
         reg_file[RD] = 0;
     } else {
         reg_file[RD] = 1;
@@ -490,10 +537,10 @@ bool or_op() { // 28
     unsigned RS1 = cntrl_regs[OPERAND_2];
     unsigned RS2 = cntrl_regs[OPERAND_3];
 
-    if (static_cast<int>(reg_file[RS1]) == 0 && static_cast<int>(reg_file[RS2]) == 0) {
-        reg_file[RD] = 1;
-    } else {
+    if (reg_file[RS1] == 0 && reg_file[RS2] == 0) {
         reg_file[RD] = 0;
+    } else {
+        reg_file[RD] = 1;
     }
 
     return true;}
@@ -642,10 +689,9 @@ bool pshr() { // 35
     unsigned int RS = cntrl_regs[OPERAND_1];
 
     unsigned int newSP = reg_file[SP] - 4;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
+    validate_sp(newSP);
 
-    reg_file[SP] = reg_file[SP] - 4;
+    reg_file[SP] = newSP;
     writeWord(reg_file[SP], reg_file[RS]);
 
     return true;
@@ -655,10 +701,9 @@ bool pshb() { // 36
     unsigned int RS = cntrl_regs[OPERAND_1];
 
     unsigned int newSP = reg_file[SP] - 1;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
+    validate_sp(newSP);
 
-    reg_file[SP] = reg_file[SP] - 1;
+    reg_file[SP] = newSP;
     writeByte(reg_file[SP], reg_file[RS] & 0xFF);
 
     return true;
@@ -668,11 +713,10 @@ bool popr() { // 37
     unsigned int RD = cntrl_regs[OPERAND_1];
 
     unsigned int newSP = reg_file[SP] + 4;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
-
+    
+    validate_sp(newSP);
     reg_file[RD] = readWord(reg_file[SP]);
-    reg_file[SP] = reg_file[SP] + 4;
+    reg_file[SP] = newSP;
 
     return true;
 }
@@ -681,21 +725,17 @@ bool popb() { // 38
     unsigned int RD = cntrl_regs[OPERAND_1];
 
     unsigned int newSP = reg_file[SP] + 1;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
+    validate_sp(newSP);
 
     reg_file[RD] = readByte(reg_file[SP]);
-    reg_file[SP] = reg_file[SP] + 1;
+    reg_file[SP] = newSP;
 
     return true;
 }
 
 bool call() { // 39
     reg_file[SP] = reg_file[SP] - 4;
-
-    unsigned int newSP = reg_file[SP] - 4;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
+    validate_sp(reg_file[SP]);
 
     writeWord(reg_file[SP], reg_file[PC]);
     reg_file[PC] = cntrl_regs[IMMEDIATE];
@@ -705,49 +745,9 @@ bool call() { // 39
 bool ret() { // 40
 
     unsigned int newSP = reg_file[SP] + 4;
-    if (newSP >= reg_file[SL] && newSP <= reg_file[SB]) 
-        invalid_instruction(reg_file[PC] - 8);
+    validate_sp(newSP);
 
     reg_file[PC] = readWord(reg_file[SP]);
-    reg_file[SP] = reg_file[SP] + 4;
+    reg_file[SP] = newSP;
     return true;
-}
-
-void invalid_instruction(unsigned int address) {
-    std::cout << "INVALID INSTRUCTION AT: " << address << std::endl;
-    std::exit(1);
-}
-
-unsigned char readByte(unsigned int address) {
-    if (cache_ptr) return static_cast<unsigned char>(cache_ptr->read(address, 1));
-
-    mem_cycle_cntr += 8;
-    return prog_mem[address];
-}
-
-unsigned int readWord(unsigned int address) {
-    if (cache_ptr) return cache_ptr->read(address, 4);
-
-    mem_cycle_cntr += 8;
-    return  static_cast<unsigned int>(prog_mem[address])
-         | (static_cast<unsigned int>(prog_mem[address + 1]) << 8)
-         | (static_cast<unsigned int>(prog_mem[address + 2]) << 16)
-         | (static_cast<unsigned int>(prog_mem[address + 3]) << 24);
-}
-
-void writeByte(unsigned int address, unsigned char byte) {
-    if (cache_ptr) { cache_ptr->write(address, 1, byte); return; }
-
-    mem_cycle_cntr += 8;
-    prog_mem[address] = byte;
-}
-
-void writeWord(unsigned int address, unsigned int word) {
-    if (cache_ptr) { cache_ptr->write(address, 4, word); return; }
-
-    mem_cycle_cntr += 8;
-    prog_mem[address]     = word & 0xFF;
-    prog_mem[address + 1] = (word >> 8) & 0xFF;
-    prog_mem[address + 2] = (word >> 16) & 0xFF;
-    prog_mem[address + 3] = (word >> 24) & 0xFF;
 }

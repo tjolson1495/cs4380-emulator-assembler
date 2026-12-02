@@ -65,12 +65,13 @@ bool brz();
 bool cmp();
 bool cmpi();
 
-// Project 3 Part 2
+// Helper Functions
 void init_cache(unsigned int cacheType); 
 unsigned char readByte(unsigned int address);
 unsigned int  readWord(unsigned int address);
 void writeByte(unsigned int address, unsigned char byte);
 void writeWord(unsigned int address, unsigned int word);
+void validate_sp(unsigned int to_sp);
 
 // Project 4
 bool and_op();

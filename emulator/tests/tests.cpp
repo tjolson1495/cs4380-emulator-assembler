@@ -335,7 +335,7 @@ TEST(SystemTests, InsufficientMemoryTest) {
   FILE *file = fopen(filename.c_str(), "rb");
   ASSERT_NE(file, nullptr);
   fclose(file);
-  FILE *pipe = popen(("./emu4380 " + filename + " 8").c_str(), "r");
+  FILE *pipe = popen(("./emu4380 " + filename + " -m 8").c_str(), "r");
   ASSERT_NE(pipe, nullptr);
   string output;
   char buffer[256];
@@ -350,7 +350,7 @@ TEST(SystemTests, InsufficientMemoryTest) {
 
 TEST(SystemTests, InvalidInstructionTest) {
   const unsigned char address = 4;
-  const unsigned char invalid = 32;
+  const unsigned char invalid = 99;
   string filename = "invalid_instruction_test.bin";
   unsigned char bytes[] = {address, 0, 0, 0, invalid, 0, 0, 0, 0, 0, 0, 0};
   createBinaryFile(filename, bytes, sizeof(bytes));
@@ -393,7 +393,7 @@ TEST(SystemTests, TRP1PrintIntTest) {
   int status = pclose(pipe);
   ASSERT_TRUE(WIFEXITED(status));
   ASSERT_EQ(WEXITSTATUS(status), 0);
-  EXPECT_EQ(output, "42");
+  EXPECT_EQ(output, "42Execution completed. Total memory cycles: 30\n");
 }
 
 TEST(IntegrationTests, MultiInstructionSequenceTest) {

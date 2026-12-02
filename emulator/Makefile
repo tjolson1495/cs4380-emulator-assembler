@@ -7,8 +7,8 @@ all: emu4380 runTests
 emu4380: src/main.o src/emu4380.o src/cache.o
 	$(CXX) $(CXXFLAGS) src/main.o src/emu4380.o src/cache.o -o emu4380
  
-runTests: tests/tests.o src/emu4380.o src/cache.o
-	$(CXX) $(CXXFLAGS) tests/tests.o src/emu4380.o src/cache.o -o runTests $(LDFLAGS)
+runTests: tests/tests.o tests/test_proj4.o src/emu4380.o src/cache.o
+	$(CXX) $(CXXFLAGS) tests/tests.o tests/test_proj4.o src/emu4380.o src/cache.o -o runTests $(LDFLAGS)
  
 src/main.o: src/main.cpp include/emu4380.h
 	$(CXX) $(CXXFLAGS) -c src/main.cpp -o src/main.o
