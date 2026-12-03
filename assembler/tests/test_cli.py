@@ -156,7 +156,7 @@ def test_operand_errors(tmp_path):
         ("\tMOVI R1, 5\n", 1),                  # immediate missing '#'
         ("\tADD R1 R2 R3\n", 1),                # missing commas
         ("\tMOVI R1, #99999999999\n", 1),       # immediate out of range
-        ("\tTRP #5\n", 1),                      # not a defined trap
+        ("\tTRP #7\n", 1),                      # not a defined trap
         ("X\t.BYT #256\n", 1),                  # .BYT out of range
         ("X\t.INT #2147483648\n", 1),           # .INT out of range
     ]

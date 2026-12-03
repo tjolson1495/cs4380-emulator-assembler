@@ -35,9 +35,20 @@ class OPP(Enum):
     DIV  = 24
     SDIV = 25
     DIVI = 26
+    AND = 27
+    OR = 28
     CMP  = 29
     CMPI = 30
     TRP  = 31
+    ALCI = 32
+    ALLC = 33
+    IALLC = 34
+    PSHR = 35
+    PSHB = 36
+    POPR = 37
+    POPB = 38
+    CALL = 39
+    RET = 40
         
 class REG(Enum):
     R0 = 0
@@ -91,15 +102,27 @@ FORMS = {
     "MUL":  ["reg", "reg", "reg"],
     "MULI": ["reg", "reg", "imm"],
     "DIV":  ["reg", "reg", "reg"],
+    "AND":  ["reg", "reg", "reg"],
+    "OR":   ["reg", "reg", "reg"],
     "SDIV": ["reg", "reg", "reg"],
     "DIVI": ["reg", "reg", "imm"],
     "CMP":  ["reg", "reg", "reg"],
     "CMPI": ["reg", "reg", "imm"],
     "TRP":  ["imm"],
+    "ALCI": ["reg", "imm"],
+    "ALLC": ["reg", "label"],
+    "IALLC":["reg", "reg"],
+    "PSHR": ["reg"],
+    "PSHB": ["reg"],
+    "POPR": ["reg"],
+    "POPB": ["reg"],
+    "CALL": ["label"],
+    "RET":  []
 }
  
-TRAPS = (0, 1, 2, 3, 4, 98)
-BRANCHES = (3, 4, 5, 6)
+TRAPS = (0, 1, 2, 3, 4, 5, 6, 98)
+BRANCHES = (3, 4, 5, 6, 39)
+DATA_LABELS = (33,)
  
 ESCAPES = {'t': 9, '\\': 92, 'n': 10, "'": 39, '"': 34, 'r': 13, 'b': 8}
  
@@ -133,14 +156,31 @@ def char_span(s: str, i: int):
 def strip_comment(line: str) -> str:
     
     i = 0
+    in_string = False
     
     while i < len(line):
         
-        if line[i] == ';':
+        c = line[i]
+        
+        if in_string:
+            
+            # A ';' inside a string is not a comment
+            if c == '\\':
+                i += 2              # skip the escaped character too
+                continue
+            
+            if c == '"':
+                in_string = False
+                
+            i += 1
+        elif c == '"':
+            in_string = True
+            i += 1
+        elif c == ';':
             return line[:i]
         
         # A ';' inside a character literal is not a comment
-        if line[i] == "'" and char_span(line, i):
+        elif c == "'" and char_span(line, i):
             i = char_span(line, i)
         else:
             i += 1
@@ -155,20 +195,40 @@ def split_operands(text: str) -> list[str]:
     operands = []
     current = ""
     i = 0
+    in_string = False
     
     while i < len(text):
         
+        c = text[i]
+        
+        if in_string:
+            
+            # Everything inside a string belongs to the same operand
+            current += c
+            
+            if c == '\\' and i + 1 < len(text):
+                current += text[i + 1]
+                i += 1
+            elif c == '"':
+                in_string = False
+                
+            i += 1
+        elif c == '"':
+            in_string = True
+            current += c
+            i += 1
+        
         # A ',' inside a character literal does not separate operands
-        if text[i] == "'" and char_span(text, i):
+        elif c == "'" and char_span(text, i):
             end = char_span(text, i)
             current += text[i:end]
             i = end
-        elif text[i] == ',':
+        elif c == ',':
             operands.append(current.strip())
             current = ""
             i += 1
         else:
-            current += text[i]
+            current += c
             i += 1
             
     operands.append(current.strip())
@@ -206,10 +266,13 @@ def process_directive(directive: str, operands: list[str], output: list[bytes]):
     directive = directive.upper()
     value = 0
     
-    if directive not in (".INT", ".BYT") or len(operands) > 1:
+    if directive not in (".INT", ".BYT", ".BTS", ".STR") or len(operands) > 1:
         raise AssemblerError()
     
-    if operands:
+    if directive == ".BTS" and not operands:
+        raise AssemblerError()
+    
+    if operands and directive != ".STR":
         if directive == ".INT":
             value = parse_number(operands[0])
         else:
@@ -223,6 +286,59 @@ def process_directive(directive: str, operands: list[str], output: list[bytes]):
             raise AssemblerError()
         
         output.append(value.to_bytes(4, byteorder='little', signed=True))
+
+    elif (directive == ".BTS"):
+        if value < 0:
+            raise AssemblerError()
+        
+        output.append(bytes(value))
+        
+    elif (directive == ".STR"):
+        
+        if not len(operands) == 1:
+            raise AssemblerError()
+        
+        if operands[0][0] == '#':
+            value = parse_number(operands[0])
+            
+            if value is None or value < 0 or value > 255:
+                raise AssemblerError()
+            
+            output.append(bytes([value]) + bytes(value + 1))
+            
+        elif operands[0][0] == '"' and operands[0][-1] == '"' and len(operands[0]) >= 2:
+            
+            txt = operands[0][1:-1]
+            data = []
+            i = 0
+            
+            while i < len(txt):
+                c = txt[i]
+                
+                if c == '\\':
+                    
+                   if i + 1 >= len(txt) or txt[i + 1] not in ESCAPES:
+                       raise AssemblerError()
+                   
+                   data.append(ESCAPES[txt[i + 1]])
+                   i += 2
+                else:
+                    if not c.isascii():
+                        raise AssemblerError()
+                    
+                    data.append(ord(c))
+                    i += 1
+                
+            if len(data) > 255:
+                raise AssemblerError()
+            
+            output.append(bytes([len(data)]))
+            output.append(bytes(data))
+            output.append(bytes([0]))
+                
+        else: 
+            raise AssemblerError()
+    
     else:
         if not 0 <= value < 256:
             raise AssemblerError()
@@ -259,8 +375,10 @@ def process_instruction(operator: str, operands: list[str], output: list[bytes],
                 raise AssemblerError()
             
             # Label, filled in once every label's address is known
-            pending.append((len(output) + 4, t, OPP[operator].value in BRANCHES))
-            
+            opcode = OPP[operator].value
+            kind = "code" if opcode in BRANCHES else "data" if opcode in DATA_LABELS else None
+            pending.append((len(output) + 4, t, kind))
+                    
     if operator == "TRP" and number not in TRAPS:
         raise AssemblerError()
             
@@ -323,14 +441,17 @@ def process(filename:str ) -> list[bytes]:
                 e.line = number
                 raise
                 
-    for position, label, branch in pending:
+    for position, label, kind in pending:
         
         # A missing label is only detectable at the end of the file
         if label not in labels:
             raise AssemblerError(number)
         
+        if kind == "code" and labels[label] < code_start:
+            raise AssemblerError(number)
+        
         # branch is boolean type
-        if branch and labels[label] < code_start:
+        if kind == "data" and labels[label] >= code_start:
             raise AssemblerError(number)
         
         output[position] = labels[label].to_bytes(4, byteorder='little')

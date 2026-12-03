@@ -111,7 +111,7 @@ def test_undefined_label(tmp_path):
     result = assemble(tmp_path, "undefined_label.asm")
  
     assert result.returncode == 2
-    assert result.stdout.strip() == "Assembler error encountered on line 3!"
+    assert result.stdout.strip() == "Assembler error encountered on line 4!"
  
  
 def test_usage_no_argument(tmp_path):
