@@ -584,7 +584,7 @@ bool trp0() { // 31
 }
 
 bool trp1() { // 31
-    std::cout << reg_file[R3];
+    std::cout << static_cast<int>(reg_file[R3]);
     return true;
 }
 
